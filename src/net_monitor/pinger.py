@@ -11,7 +11,12 @@ async def ping_host(hostname: str) -> tuple[float | None, str]:
         return None, "error"
     try:
         proc = await asyncio.create_subprocess_exec(
-            "ping", "-c", "1", "-W", "2", ip,
+            "ping",
+            "-c",
+            "1",
+            "-W",
+            "2",
+            ip,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
