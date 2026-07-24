@@ -3,10 +3,13 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class HostCreate(BaseModel):
-    hostname: str = Field(min_length=1, max_length=255)
+    hostname: str = Field(
+        min_length=1, max_length=255, pattern=r"^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$"
+    )
     ip: str | None = Field(
         default=None,
         max_length=45,
+        pattern=r"^[0-9a-fA-F.:]+$",
         description="Optional IP to ping directly, skipping DNS resolution of hostname",
     )
 

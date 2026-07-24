@@ -20,6 +20,16 @@ async def test_create_host_hostname_too_long(client):
     assert r.status_code == 422
 
 
+async def test_create_host_rejects_markup_in_hostname(client):
+    r = await client.post("/api/hosts", json={"hostname": "<img src=x onerror=alert(1)>"})
+    assert r.status_code == 422
+
+
+async def test_create_host_rejects_invalid_ip(client):
+    r = await client.post("/api/hosts", json={"hostname": "ok.example", "ip": "not an ip"})
+    assert r.status_code == 422
+
+
 async def test_list_hosts(client):
     await client.post("/api/hosts", json={"hostname": "1.1.1.1"})
     r = await client.get("/api/hosts")

@@ -190,12 +190,14 @@ async function refresh() {
       const tr = document.createElement("tr");
       if (host.id === state.selected) tr.classList.add("selected");
       tr.innerHTML = `
-        <td>${host.hostname}</td>
+        <td class="host"></td>
         <td><span class="status ${status}"><span class="dot"></span>${label}</span></td>
         <td class="num">${fmtMs(last?.latency_ms)}</td>
         <td class="num">${fmtMs(stats.avg_ms)}</td>
         <td class="num">${fmtMs(stats.p95_ms)}</td>
-        <td class="num"><button class="del" title="Remove host" aria-label="Remove ${host.hostname}">×</button></td>`;
+        <td class="num"><button class="del" title="Remove host">×</button></td>`;
+      tr.querySelector(".host").textContent = host.hostname;
+      tr.querySelector(".del").setAttribute("aria-label", `Remove ${host.hostname}`);
       tr.addEventListener("click", () => { state.selected = host.id; refresh(); });
       tr.querySelector(".del").addEventListener("click", async (e) => {
         e.stopPropagation();
