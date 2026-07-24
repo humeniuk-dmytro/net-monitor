@@ -1,10 +1,9 @@
-from pydantic_settings import BaseSettings
-from pydantic import ConfigDict
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from functools import lru_cache
 
 
 class Settings(BaseSettings):
-    model_config = ConfigDict(env_file=".env")
+    model_config = SettingsConfigDict(env_file=".env")
 
     database_url: str = "postgresql+asyncpg://postgres:postgres@db:5432/netmonitor"
     sync_database_url: str = "postgresql+psycopg2://postgres:postgres@db:5432/netmonitor"

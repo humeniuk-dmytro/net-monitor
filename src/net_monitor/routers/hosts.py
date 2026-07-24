@@ -1,7 +1,8 @@
 import statistics
-from datetime import datetime, timedelta
-from fastapi import APIRouter, Depends, HTTPException
+from datetime import datetime, timedelta, timezone
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from net_monitor.database import get_db
 from net_monitor.models import Host, LatencyRecord
@@ -14,7 +15,11 @@ router = APIRouter(prefix="/api/hosts", tags=["hosts"])
 async def create_host(body: HostCreate, db: AsyncSession = Depends(get_db)):
     host = Host(hostname=body.hostname, ip=body.ip)
     db.add(host)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(409, "Host already exists")
     await db.refresh(host)
     return host
 
@@ -48,19 +53,22 @@ async def get_stats(host_id: int, period: str = "1h", db: AsyncSession = Depends
     if not host:
         raise HTTPException(404, "Host not found")
     hours = {"1h": 1, "24h": 24, "7d": 168}.get(period, 1)
-    since = datetime.utcnow() - timedelta(hours=hours)
+    since = datetime.now(timezone.utc) - timedelta(hours=hours)
     result = await db.execute(
-        select(LatencyRecord)
-        .where(LatencyRecord.host_id == host_id, LatencyRecord.timestamp >= since)
+        select(LatencyRecord).where(
+            LatencyRecord.host_id == host_id, LatencyRecord.timestamp >= since
+        )
     )
     records = result.scalars().all()
     latencies = [r.latency_ms for r in records if r.latency_ms is not None]
     p95 = None
     if latencies:
         s = sorted(latencies)
-        p95 = round(s[min(int(len(s)*0.95), len(s)-1)], 2)
+        p95 = round(s[min(int(len(s) * 0.95), len(s) - 1)], 2)
     return StatsRead(
-        host_id=host_id, period=period, count=len(records),
+        host_id=host_id,
+        period=period,
+        count=len(records),
         avg_ms=round(statistics.mean(latencies), 2) if latencies else None,
         min_ms=min(latencies) if latencies else None,
         max_ms=max(latencies) if latencies else None,

@@ -1,10 +1,14 @@
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class HostCreate(BaseModel):
-    hostname: str
-    ip: str | None = None
+    hostname: str = Field(min_length=1, max_length=255)
+    ip: str | None = Field(
+        default=None,
+        max_length=45,
+        description="Optional IP to ping directly, skipping DNS resolution of hostname",
+    )
 
 
 class HostRead(BaseModel):

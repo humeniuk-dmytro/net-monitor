@@ -11,23 +11,20 @@ scheduler = AsyncIOScheduler()
 
 async def ping_all_hosts() -> None:
     async with AsyncSessionLocal() as db:
-        result = await db.execute(
-            select(Host).where(Host.is_active == True)  # noqa: E712
-        )
+        result = await db.execute(select(Host).where(Host.is_active.is_(True)))
         hosts = result.scalars().all()
 
     for host in hosts:
-        latency_ms, status = await ping_host(host.hostname)
+        latency_ms, status = await ping_host(host.ip or host.hostname)
         logger.info("Pinged %s -> %s ms (%s)", host.hostname, latency_ms, status)
         async with AsyncSessionLocal() as db:
-            db.add(LatencyRecord(
-                host_id=host.id, latency_ms=latency_ms, status=status
-            ))
+            db.add(LatencyRecord(host_id=host.id, latency_ms=latency_ms, status=status))
             await db.commit()
 
 
 async def start_scheduler() -> None:
     from net_monitor.config import get_settings
+
     s = get_settings()
     scheduler.add_job(ping_all_hosts, "interval", seconds=s.ping_interval_seconds)
     scheduler.start()
