@@ -29,13 +29,23 @@ jobs:
           version: "latest"
 
       - name: Install deps
-        run: uv sync --all-extras
+        run: uv sync --dev
 
       - name: Lint
         run: uv run ruff check .
 
-      - name: Run tests
+      - name: Check formatting
+        run: uv run ruff format --check .
+
+      - name: Run tests against Postgres
         env:
-          DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/netmonitor
-          SYNC_DATABASE_URL: postgresql+psycopg2://postgres:postgres@localhost:5432/netmonitor
+          TEST_DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/netmonitor
         run: uv run pytest --cov=src/net_monitor --cov-report=term-missing
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build image
+        run: docker build -t net-monitor .
