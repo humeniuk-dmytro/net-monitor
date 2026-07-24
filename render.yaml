@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: net-monitor
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: SYNC_DATABASE_URL
+        sync: false
+      - key: PING_INTERVAL_SECONDS
+        value: "30"
