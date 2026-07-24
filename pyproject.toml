@@ -1,7 +1,7 @@
 [project]
 name = "net-monitor"
 version = "0.1.0"
-description = "Add your description here"
+description = "REST API for monitoring network latency to multiple hosts: scheduled pings, stats, history"
 readme = "README.md"
 authors = [
     { name = "Dmytro Humeniuk", email = "madjoe2005@proton.me" }
@@ -17,9 +17,6 @@ dependencies = [
     "pydantic-settings>=2.3",
     "apscheduler>=3.10",
 ]
-
-[project.scripts]
-net-monitor = "net_monitor:main"
 
 [build-system]
 requires = ["uv_build>=0.11.6,<0.12.0"]
