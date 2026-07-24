@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from net_monitor.database import get_db
 from net_monitor.models import Host, LatencyRecord
-from net_monitor.schemas import HostCreate, HostRead, StatsRead
+from net_monitor.schemas import HostCreate, HostRead, LatencyRecordRead, StatsRead
 
 router = APIRouter(prefix="/api/hosts", tags=["hosts"])
 
@@ -45,6 +45,22 @@ async def delete_host(host_id: int, db: AsyncSession = Depends(get_db)):
         raise HTTPException(404, "Host not found")
     await db.delete(host)
     await db.commit()
+
+
+@router.get("/{host_id}/latency", response_model=list[LatencyRecordRead])
+async def get_latency_history(
+    host_id: int, limit: int = Query(default=100, ge=1, le=1000), db: AsyncSession = Depends(get_db)
+):
+    host = await db.get(Host, host_id)
+    if not host:
+        raise HTTPException(404, "Host not found")
+    result = await db.execute(
+        select(LatencyRecord)
+        .where(LatencyRecord.host_id == host_id)
+        .order_by(LatencyRecord.timestamp.desc())
+        .limit(limit)
+    )
+    return list(reversed(result.scalars().all()))
 
 
 @router.get("/{host_id}/stats", response_model=StatsRead)

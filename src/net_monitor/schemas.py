@@ -20,6 +20,13 @@ class HostRead(BaseModel):
     created_at: datetime
 
 
+class LatencyRecordRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    latency_ms: float | None
+    status: str
+    timestamp: datetime
+
+
 class StatsRead(BaseModel):
     host_id: int
     period: str

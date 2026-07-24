@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Network Latency Monitor</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --page: #f9f9f7;
+    --surface: #fcfcfb;
+    --ink: #0b0b0b;
+    --ink-2: #52514e;
+    --muted: #898781;
+    --grid: #e1e0d9;
+    --axis: #c3c2b7;
+    --border: rgba(11, 11, 11, 0.1);
+    --series: #2a78d6;
+    --good: #0ca30c;
+    --critical: #d03b3b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #0d0d0d;
+      --surface: #1a1a19;
+      --ink: #ffffff;
+      --ink-2: #c3c2b7;
+      --muted: #898781;
+      --grid: #2c2c2a;
+      --axis: #383835;
+      --border: rgba(255, 255, 255, 0.1);
+      --series: #3987e5;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--page);
+    color: var(--ink);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 20px; margin: 0; }
+  header a { color: var(--ink-2); font-size: 13px; text-decoration: none; border-bottom: 1px solid var(--border); }
+  header a:hover { color: var(--ink); }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 16px;
+    margin-top: 16px;
+  }
+  form { display: flex; gap: 8px; flex-wrap: wrap; }
+  input {
+    flex: 1 1 220px;
+    padding: 8px 10px;
+    font: inherit;
+    color: var(--ink);
+    background: var(--page);
+    border: 1px solid var(--axis);
+    border-radius: 8px;
+  }
+  button {
+    padding: 8px 16px;
+    font: inherit;
+    border: 1px solid var(--axis);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--ink);
+    cursor: pointer;
+  }
+  button:hover { border-color: var(--muted); }
+  button.primary { background: var(--series); border-color: var(--series); color: #fff; }
+  .error { color: var(--critical); font-size: 13px; margin: 8px 0 0; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th {
+    text-align: left; font-size: 12px; font-weight: 600;
+    color: var(--muted); padding: 6px 8px;
+    border-bottom: 1px solid var(--grid);
+  }
+  td { padding: 8px; border-bottom: 1px solid var(--grid); }
+  tr:last-child td { border-bottom: none; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: color-mix(in srgb, var(--series) 6%, transparent); }
+  tbody tr.selected { background: color-mix(in srgb, var(--series) 12%, transparent); }
+  .status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+  .status .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .status.up .dot { background: var(--good); }
+  .status.down .dot { background: var(--critical); }
+  .status.unknown .dot { background: var(--muted); }
+  td.num, th.num { text-align: right; }
+  .del { border: none; background: none; color: var(--muted); font-size: 16px; padding: 2px 8px; }
+  .del:hover { color: var(--critical); }
+  .stats { display: flex; gap: 24px; flex-wrap: wrap; margin: 4px 0 12px; }
+  .stat .v { font-size: 22px; font-weight: 650; }
+  .stat .l { font-size: 12px; color: var(--muted); }
+  .chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  h2 { font-size: 15px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 12px; }
+  #chart { width: 100%; height: 240px; display: block; }
+  #tooltip {
+    position: fixed; pointer-events: none; display: none;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+    padding: 6px 10px; font-size: 12px; z-index: 10; white-space: nowrap;
+  }
+  #tooltip .t { color: var(--muted); }
+  .empty { color: var(--muted); text-align: center; padding: 32px 0; font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Network Latency Monitor</h1>
+    <a href="/docs">API docs →</a>
+  </header>
+
+  <div class="card">
+    <form id="add-form">
+      <input id="hostname" placeholder="Hostname to monitor, e.g. github.com" required maxlength="255">
+      <button class="primary" type="submit">Add host</button>
+    </form>
+    <p class="error" id="form-error" hidden></p>
+  </div>
+
+  <div class="card">
+    <table>
+      <thead>
+        <tr>
+          <th>Host</th><th>Status</th>
+          <th class="num">Last ping</th><th class="num">Avg (1h)</th><th class="num">p95 (1h)</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="host-rows"></tbody>
+    </table>
+    <div class="empty" id="hosts-empty" hidden>No hosts yet — add one above to start monitoring.</div>
+  </div>
+
+  <div class="card" id="chart-card" hidden>
+    <div class="chart-head">
+      <div>
+        <h2 id="chart-title"></h2>
+        <div class="sub">Latency, ms — last 100 pings</div>
+      </div>
+      <div class="stats" id="chart-stats"></div>
+    </div>
+    <svg id="chart" preserveAspectRatio="none"></svg>
+  </div>
+</div>
+<div id="tooltip"></div>
+
+<script>
+const state = { hosts: [], selected: null, points: [] };
+
+const fmtMs = (v) => (v == null ? "—" : v.toFixed(1) + " ms");
+const fmtTime = (iso) =>
+  new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+async function api(path, opts) {
+  const res = await fetch(path, opts);
+  if (!res.ok) throw Object.assign(new Error("HTTP " + res.status), { status: res.status });
+  return res.status === 204 ? null : res.json();
+}
+
+async function refresh() {
+  state.hosts = await api("/api/hosts");
+  if (state.selected == null && state.hosts.length) state.selected = state.hosts[0].id;
+  if (!state.hosts.some((h) => h.id === state.selected)) state.selected = state.hosts[0]?.id ?? null;
+
+  const rows = document.getElementById("host-rows");
+  document.getElementById("hosts-empty").hidden = state.hosts.length > 0;
+
+  const details = await Promise.all(
+    state.hosts.map(async (h) => {
+      const [stats, latency] = await Promise.all([
+        api(`/api/hosts/${h.id}/stats?period=1h`),
+        api(`/api/hosts/${h.id}/latency?limit=100`),
+      ]);
+      return { host: h, stats, latency };
+    })
+  );
+
+  rows.replaceChildren(
+    ...details.map(({ host, stats, latency }) => {
+      const last = latency[latency.length - 1];
+      const status = !last ? "unknown" : last.status === "ok" ? "up" : "down";
+      const label = { up: "Up", down: "Down", unknown: "No data" }[status];
+      const tr = document.createElement("tr");
+      if (host.id === state.selected) tr.classList.add("selected");
+      tr.innerHTML = `
+        <td>${host.hostname}</td>
+        <td><span class="status ${status}"><span class="dot"></span>${label}</span></td>
+        <td class="num">${fmtMs(last?.latency_ms)}</td>
+        <td class="num">${fmtMs(stats.avg_ms)}</td>
+        <td class="num">${fmtMs(stats.p95_ms)}</td>
+        <td class="num"><button class="del" title="Remove host" aria-label="Remove ${host.hostname}">×</button></td>`;
+      tr.addEventListener("click", () => { state.selected = host.id; refresh(); });
+      tr.querySelector(".del").addEventListener("click", async (e) => {
+        e.stopPropagation();
+        await api(`/api/hosts/${host.id}`, { method: "DELETE" });
+        refresh();
+      });
+      return tr;
+    })
+  );
+
+  const sel = details.find((d) => d.host.id === state.selected);
+  document.getElementById("chart-card").hidden = !sel;
+  if (sel) renderChart(sel);
+}
+
+function renderChart({ host, stats, latency }) {
+  document.getElementById("chart-title").textContent = host.hostname;
+  document.getElementById("chart-stats").innerHTML = [
+    ["avg", stats.avg_ms], ["min", stats.min_ms], ["max", stats.max_ms], ["p95", stats.p95_ms],
+  ].map(([l, v]) => `<div class="stat"><div class="v">${v == null ? "—" : v.toFixed(1)}</div><div class="l">${l} ms</div></div>`).join("");
+
+  const svg = document.getElementById("chart");
+  const W = 900, H = 240, PAD = { l: 44, r: 12, t: 12, b: 22 };
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const pts = latency.filter((r) => r.latency_ms != null);
+  state.points = [];
+  if (pts.length < 2) {
+    svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="var(--muted)" font-size="14">Waiting for ping data…</text>`;
+    return;
+  }
+  const xs = pts.map((r) => new Date(r.timestamp).getTime());
+  const ys = pts.map((r) => r.latency_ms);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs);
+  const rawMax = Math.max(...ys) * 1.15 || 1;
+  const mag = 10 ** Math.floor(Math.log10(rawMax / 4));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((m) => m >= rawMax / 4);
+  const yMax = step * Math.ceil(rawMax / step);
+  const X = (t) => PAD.l + ((t - x0) / (x1 - x0 || 1)) * (W - PAD.l - PAD.r);
+  const Y = (v) => H - PAD.b - (v / yMax) * (H - PAD.t - PAD.b);
+
+  let gridLines = "";
+  for (let v = 0; v <= yMax + step / 2; v += step) {
+    const y = Y(v);
+    gridLines += `<line x1="${PAD.l}" x2="${W - PAD.r}" y1="${y}" y2="${y}" stroke="var(--grid)" stroke-width="1"/>
+      <text x="${PAD.l - 6}" y="${y + 4}" text-anchor="end" fill="var(--muted)" font-size="10">${+v.toFixed(2)}</text>`;
+  }
+
+  const path = pts.map((r, i) => `${i ? "L" : "M"}${X(xs[i]).toFixed(1)},${Y(ys[i]).toFixed(1)}`).join("");
+  const area = `${path}L${X(xs[xs.length - 1]).toFixed(1)},${H - PAD.b}L${X(xs[0]).toFixed(1)},${H - PAD.b}Z`;
+
+  state.points = pts.map((r, i) => ({ x: X(xs[i]), y: Y(ys[i]), r }));
+
+  svg.innerHTML = `
+    ${gridLines}
+    <line x1="${PAD.l}" x2="${W - PAD.r}" y1="${H - PAD.b}" y2="${H - PAD.b}" stroke="var(--axis)" stroke-width="1"/>
+    <text x="${PAD.l}" y="${H - 6}" fill="var(--muted)" font-size="10">${fmtTime(pts[0].timestamp)}</text>
+    <text x="${W - PAD.r}" y="${H - 6}" text-anchor="end" fill="var(--muted)" font-size="10">${fmtTime(pts[pts.length - 1].timestamp)}</text>
+    <path d="${area}" fill="var(--series)" opacity="0.08"/>
+    <path d="${path}" fill="none" stroke="var(--series)" stroke-width="2" stroke-linejoin="round"/>
+    <line id="crosshair" y1="${PAD.t}" y2="${H - PAD.b}" stroke="var(--axis)" stroke-width="1" visibility="hidden"/>
+    <circle id="marker" r="4" fill="var(--series)" stroke="var(--surface)" stroke-width="2" visibility="hidden"/>`;
+}
+
+const svg = document.getElementById("chart");
+const tooltip = document.getElementById("tooltip");
+svg.addEventListener("mousemove", (e) => {
+  if (!state.points.length) return;
+  const rect = svg.getBoundingClientRect();
+  const mx = ((e.clientX - rect.left) / rect.width) * 900;
+  let best = state.points[0];
+  for (const p of state.points) if (Math.abs(p.x - mx) < Math.abs(best.x - mx)) best = p;
+  const cross = svg.querySelector("#crosshair"), marker = svg.querySelector("#marker");
+  cross.setAttribute("x1", best.x); cross.setAttribute("x2", best.x);
+  cross.setAttribute("visibility", "visible");
+  marker.setAttribute("cx", best.x); marker.setAttribute("cy", best.y);
+  marker.setAttribute("visibility", "visible");
+  tooltip.innerHTML = `<b>${best.r.latency_ms.toFixed(1)} ms</b> <span class="t">${fmtTime(best.r.timestamp)}</span>`;
+  tooltip.style.display = "block";
+  tooltip.style.left = Math.min(e.clientX + 12, window.innerWidth - tooltip.offsetWidth - 8) + "px";
+  tooltip.style.top = e.clientY - 34 + "px";
+});
+svg.addEventListener("mouseleave", () => {
+  tooltip.style.display = "none";
+  svg.querySelector("#crosshair")?.setAttribute("visibility", "hidden");
+  svg.querySelector("#marker")?.setAttribute("visibility", "hidden");
+});
+
+document.getElementById("add-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const input = document.getElementById("hostname");
+  const err = document.getElementById("form-error");
+  err.hidden = true;
+  try {
+    const host = await api("/api/hosts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ hostname: input.value.trim() }),
+    });
+    input.value = "";
+    state.selected = host.id;
+    refresh();
+  } catch (ex) {
+    err.textContent = ex.status === 409 ? "This host is already monitored." : "Could not add host.";
+    err.hidden = false;
+  }
+});
+
+refresh();
+setInterval(refresh, 10000);
+</script>
+</body>
+</html>
