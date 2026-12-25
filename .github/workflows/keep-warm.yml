@@ -1,8 +1,6 @@
-name: Keep demo warm
+name: Wake up the demo
 
 on:
-  schedule:
-    - cron: "*/10 * * * *"
   workflow_dispatch:
 
 jobs:
@@ -10,4 +8,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Ping health endpoint
-        run: curl -sf --max-time 30 https://net-monitor-1.onrender.com/healthz
+        run: curl -sf --max-time 120 https://net-monitor-1.onrender.com/healthz
