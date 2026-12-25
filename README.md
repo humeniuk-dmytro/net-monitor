@@ -16,8 +16,7 @@ in PostgreSQL and serves per-host history and aggregates (avg / min / max / p95)
 - Dashboard: https://net-monitor-1.onrender.com
 - Swagger UI: https://net-monitor-1.onrender.com/docs
 
-The demo runs on Render's free tier. A scheduled GitHub Actions job keeps it warm,
-but if it did fall asleep, the first request takes ~30 s while the instance spins up.
+The demo runs on Render's free tier and sleeps when idle, so the first request can take up to a minute.
 
 ## Features
 
